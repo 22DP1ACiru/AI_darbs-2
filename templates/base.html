@@ -1,102 +1,108 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="lv">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>E-Shop - {{ title }}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    <title>E-veikals</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f8f9fa; padding: 40px; }
+        h1 { color: #667eea; margin-bottom: 20px; }
+        .chat-toggle-button { 
+            position: fixed; bottom: 20px; right: 20px; width: 60px; height: 60px; 
+            border-radius: 50%; background: linear-gradient(135deg, #667eea, #764ba2); 
+            color: white; border: none; box-shadow: 0 4px 12px rgba(0,0,0,0.15); 
+            cursor: pointer; z-index: 999; display: flex; align-items: center; 
+            justify-content: center; font-size: 24px; transition: all 0.3s ease;
+        }
+        .chat-toggle-button:hover { transform: scale(1.1); }
+        #chat-container { 
+            position: fixed; bottom: 90px; right: 20px; width: 380px; height: 550px; 
+            background: white; border-radius: 15px; box-shadow: 0 8px 32px rgba(0,0,0,0.15); 
+            display: flex; flex-direction: column; z-index: 998; overflow: hidden;
+        }
+        #chat-container.hidden { display: none; }
+        #chat-container.visible { display: flex; }
+        .chat-header { 
+            background: linear-gradient(135deg, #667eea, #764ba2); color: white; 
+            padding: 18px; border-radius: 15px 15px 0 0; display: flex; 
+            justify-content: space-between; align-items: center; 
+        }
+        .chat-header h5 { margin: 0; font-size: 18px; font-weight: 600; }
+        .chat-header button { 
+            background: rgba(255,255,255,0.2); border: none; color: white; 
+            width: 32px; height: 32px; border-radius: 50%; cursor: pointer; 
+            display: flex; align-items: center; justify-content: center; margin-left: 8px;
+        }
+        #chat-messages { 
+            flex: 1; padding: 20px; overflow-y: auto; background: #f8f9fa; 
+            display: flex; flex-direction: column; gap: 12px; 
+        }
+        .message { display: flex; margin-bottom: 8px; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .message-content { 
+            max-width: 75%; padding: 12px 16px; border-radius: 18px; 
+            word-wrap: break-word; line-height: 1.5; font-size: 14px; 
+        }
+        .user-message { justify-content: flex-end; }
+        .user-message .message-content { 
+            background: linear-gradient(135deg, #667eea, #764ba2); color: white; 
+        }
+        .bot-message { justify-content: flex-start; }
+        .bot-message .message-content { background: white; color: #333; border: 1px solid #e0e0e0; }
+        .typing-dot { 
+            width: 8px; height: 8px; background: #999; border-radius: 50%; 
+            display: inline-block; margin: 0 2px; animation: typing 1.4s infinite; 
+        }
+        @keyframes typing { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-10px); } }
+        .chat-input-container { 
+            padding: 15px; background: white; border-top: 1px solid #e0e0e0; 
+            display: flex; gap: 10px; align-items: center;
+        }
+        #user-input { 
+            flex: 1; border: 1px solid #e0e0e0; border-radius: 24px; 
+            padding: 10px 18px; font-size: 14px; outline: none; 
+        }
+        #user-input:focus { border-color: #667eea; }
+        #send-button { 
+            width: 44px; height: 44px; border-radius: 50%; 
+            background: linear-gradient(135deg, #667eea, #764ba2); 
+            color: white; border: none; cursor: pointer; display: flex; 
+            align-items: center; justify-content: center;
+        }
+        #send-button:hover { transform: scale(1.05); }
+    </style>
 </head>
 <body>
-    <header>
-        <nav>
-            <a href="{{ url_for('index') }}" class="logo">My E-Shop</a>
-            <ul>
-                <li><a href="{{ url_for('index') }}">Home</a></li>
-                <li><a href="{{ url_for('shop.product_list') }}">Shop</a></li>
-                {% if current_user.is_authenticated %}
-                <li><a href="{{ url_for('shop.cart') }}">Cart ({{ current_user.cart_items.count() }})</a></li>
-                <li><a href="{{ url_for('shop.purchase_history') }}">History</a></li>
-                <li class="dropdown">
-                    <a href="#" class="dropbtn">Account</a>
-                    <div class="dropdown-content">
-                        <a href="{{ url_for('auth.logout') }}">Logout</a>
-                    </div>
-                </li>
-                {% if current_user.is_admin %}
-                <li><a href="{{ url_for('admin.dashboard') }}">Admin</a></li>
-                {% endif %}
-                {% else %}
-                <li><a href="{{ url_for('auth.login') }}">Login</a></li>
-                <li><a href="{{ url_for('auth.register') }}">Register</a></li>
-                {% endif %}
-            </ul>
-        </nav>
-    </header>
-
-    <main>
-        <div class="container">
-            {% with messages = get_flashed_messages(with_categories=true) %}
-                {% if messages %}
-                    {% for category, message in messages %}
-                        <div class="alert alert-{{ category }}">{{ message }}</div>
-                    {% endfor %}
-                {% endif %}
-            {% endwith %}
-            {% block content %}{% endblock %}
-        </div>
-    </main>
-
-    <footer>
-        <p>&copy; 2025 My E-Shop. All rights reserved.</p>
-    </footer>
-
-    <button class="chatbot-toggler">
-        <span class="material-symbols-rounded">mode_comment</span>
-        <span class="material-symbols-outlined">close</span>
-    </button>
-    <div class="chatbot-box">
-        <header>
-            <h2>E-Shop Assistant</h2>
-            <span class="close-btn material-symbols-outlined">close</span>
-        </header>
-        <ul class="chatbox">
-            <li class="chat incoming">
-                <span class="material-symbols-outlined">smart_toy</span>
-                <p>Hi there! How can I help you today?</p>
-            </li>
-        </ul>
-        <div class="chat-input">
-            <textarea placeholder="Enter a message..." spellcheck="false" required></textarea>
-            <span id="send-btn" class="material-symbols-rounded">send</span>
+    <div class="container">
+        <h1><i class="fas fa-shopping-bag"></i> E-veikals ar AI čatbotu</h1>
+        <p class="lead">Noklikšķiniet uz čatbota pogas labajā apakšējā stūrī!</p>
+        <div class="alert alert-info">
+            <strong>Testējiet čatbotu:</strong> Jautājiet par produktiem, cenām vai palīdzību!
         </div>
     </div>
-
-    <script src="{{ url_for('static', filename='js/chatbot.js') }}" defer></script>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var dropbtn = document.querySelector('.dropbtn');
-            if (dropbtn) {
-                dropbtn.addEventListener('click', function(event) {
-                    event.preventDefault();
-                    this.nextElementSibling.classList.toggle('show');
-                });
-
-                window.onclick = function(event) {
-                    if (!event.target.matches('.dropbtn')) {
-                        var dropdowns = document.getElementsByClassName("dropdown-content");
-                        for (var i = 0; i < dropdowns.length; i++) {
-                            var openDropdown = dropdowns[i];
-                            if (openDropdown.classList.contains('show')) {
-                                openDropdown.classList.remove('show');
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    </script>
+    
+    <button class="chat-toggle-button" onclick="toggleChat()" aria-label="Atvērt čatu">
+        <i class="fas fa-comments"></i>
+    </button>
+    
+    <div id="chat-container" class="hidden">
+        <div class="chat-header">
+            <h5><i class="fas fa-robot"></i> AI Asistents</h5>
+            <div style="display: flex;">
+                <button onclick="clearChat()" title="Notīrīt čatu"><i class="fas fa-trash"></i></button>
+                <button onclick="toggleChat()" title="Aizvērt"><i class="fas fa-times"></i></button>
+            </div>
+        </div>
+        <div id="chat-messages"></div>
+        <div class="chat-input-container">
+            <input type="text" id="user-input" placeholder="Uzrakstiet ziņojumu..." autocomplete="off">
+            <button id="send-button"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/chatbot.js"></script>
 </body>
 </html>

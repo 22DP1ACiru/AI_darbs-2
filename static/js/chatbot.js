@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sendChatBtn = document.querySelector(".chat-input span");
 
     // 1. SOLIS: Izveidot mainīgo sarunas vēstures glabāšanai.
+    let chatHistory = [];
 
     const createChatLi = (message, className) => {
         const chatLi = document.createElement("li");
@@ -23,13 +24,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // TODO: Sagatavot pieprasījuma opcijas (request options)
         // Izveidojiet JSON virknes objektu, kas satur gan pēdējo lietotāja ziņu, gan visu iepriekšējo sarunas vēsturi.
+        const lastUserMessage = chatHistory[chatHistory.length - 1];
         const requestOptions = {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                message: lastUserMessage ? lastUserMessage.content : "",
+                chat_history: chatHistory.slice(0, -1) // Send all except the last message (current one)
+            })
         };
 
         // TODO: Izsaukt `fetch()` ar izveidotajām opcijām.
         // Pēc atbildes saņemšanas:
         // 1. Atjaunojiet `messageElement` saturu ar saņemto atbildi.
         // 2. Pievienojiet bota atbildi mainīgajā sarunas vēstures glabāšanai.
+        fetch(API_URL, requestOptions)
+            .then(res => res.json())
+            .then(data => {
+                const responseText = data.response || "I apologize, but I couldn't generate a response.";
+                messageElement.textContent = responseText;
+                
+                // Add assistant response to chat history
+                chatHistory.push({
+                    role: "assistant",
+                    content: responseText
+                });
+                
+                chatbox.scrollTo(0, chatbox.scrollHeight);
+            })
+            .catch(error => {
+                console.error("Error:", error);
+                messageElement.textContent = "Sorry, I'm having trouble connecting. Please try again.";
+                chatbox.scrollTo(0, chatbox.scrollHeight);
+            });
     }
 
     const handleChat = () => {
@@ -44,6 +73,10 @@ document.addEventListener('DOMContentLoaded', () => {
         
         // 3. SOLIS: Pievienot lietotāja ziņu mainīgajā sarunas vēstures glabāšanai
         // TODO: Pievienojiet ziņu masīvam pareizajā formātā (kā objektu ar "role" un "content").
+        chatHistory.push({
+            role: "user",
+            content: userMessage
+        });
         
         setTimeout(() => {
             const incomingChatLi = createChatLi("Thinking...", "incoming");

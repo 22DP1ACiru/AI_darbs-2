@@ -1,23 +1,42 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, request
+from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify
 from models import Product, CartItem, Order, OrderItem
 from database import db
 from flask_login import current_user, login_required
 from forms import AddToCartForm, CheckoutForm
+from chatbot_integration.chatbot_service import ChatbotService
 
 shop_bp = Blueprint('shop', __name__, template_folder='../templates')
 
+# Initialize chatbot service
+chatbot_service = ChatbotService()
+
 def get_products_from_db():
     """
-    Fetches all products from the database and formats them into a simple string for the LLM.
+    Fetches all products from the database and formats them into a detailed string for the LLM.
+    Includes product name, description, price, and stock information.
     """
     try:
         products = Product.query.all()
         if not products:
             return "There are currently no products available in the shop."
         
-        product_list_str = "Here is a list of available products:\n"
-        for p in products:
-            product_list_str += f"- Name: {p.name}, Price: ${p.price:.2f}, Stock: {p.stock}\n"
+        product_list_str = "=== CURRENT PRODUCT CATALOG ===\n"
+        product_list_str += "Here is the complete list of available products in our e-shop:\n\n"
+        
+        for idx, p in enumerate(products, 1):
+            product_list_str += f"Product #{idx}:\n"
+            product_list_str += f"  - Name: {p.name}\n"
+            if p.description:
+                product_list_str += f"  - Description: {p.description}\n"
+            product_list_str += f"  - Price: ${p.price:.2f}\n"
+            product_list_str += f"  - Stock: {p.stock} {'item' if p.stock == 1 else 'items'} available\n"
+            if p.image_url:
+                product_list_str += f"  - Image URL: {p.image_url}\n"
+            product_list_str += "\n"
+        
+        product_list_str += "=== END OF PRODUCT CATALOG ===\n"
+        product_list_str += "IMPORTANT: You can ONLY discuss and recommend products from the list above. "
+        product_list_str += "Do not mention products that are not in this catalog.\n"
         
         return product_list_str
     except Exception as e:
@@ -123,3 +142,37 @@ def checkout():
 def purchase_history():
     orders = current_user.orders.order_by(Order.order_date.desc()).all()
     return render_template('purchase_history.html', title='Purchase History', orders=orders)
+
+@shop_bp.route('/chatbot', methods=['POST'])
+def chatbot():
+    """
+    Chatbot endpoint that handles user messages and returns AI responses.
+    Includes product list in the context for better assistance.
+    """
+    try:
+        # Get data from request
+        data = request.get_json()
+        if not data:
+            return jsonify({"response": "Invalid request data."}), 400
+        
+        user_message = data.get('message', '').strip()
+        chat_history = data.get('chat_history', [])
+        
+        if not user_message:
+            return jsonify({"response": "Please provide a message."}), 400
+        
+        # Get product list from database
+        product_list = get_products_from_db()
+        
+        # Get chatbot response with product list context
+        response = chatbot_service.get_chatbot_response(
+            user_message=user_message,
+            chat_history=chat_history,
+            product_list=product_list
+        )
+        
+        return jsonify(response)
+        
+    except Exception as e:
+        print(f"Error in chatbot endpoint: {e}")
+        return jsonify({"response": "An error occurred while processing your request. Please try again."}), 500

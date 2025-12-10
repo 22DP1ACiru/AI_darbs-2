@@ -5,61 +5,86 @@ document.addEventListener('DOMContentLoaded', () => {
     const chatInput = document.querySelector(".chat-input textarea");
     const sendChatBtn = document.querySelector(".chat-input span");
 
-    // 1. SOLIS: Izveidot mainīgo sarunas vēstures glabāšanai.
+    if (!chatbox || !chatInput || !sendChatBtn || !chatbotToggler || !closeBtn) return;
 
+    // --- Sarunas vēsture ---
+    let chatHistory = [];
+
+    // --- Funkcija ziņu elementu veidošanai ---
     const createChatLi = (message, className) => {
         const chatLi = document.createElement("li");
         chatLi.classList.add("chat", className);
-        let chatContent = className === "outgoing" ? `<p></p>` : `<span class="material-symbols-outlined">smart_toy</span><p></p>`;
-        chatLi.innerHTML = chatContent;
+        chatLi.innerHTML = className === "outgoing" 
+            ? `<p></p>` 
+            : `<span class="material-symbols-outlined">smart_toy</span><p></p>`;
         chatLi.querySelector("p").textContent = message;
         return chatLi;
-    }
+    };
 
-    // 2. SOLIS: Implementēt funkciju, kas sazinās ar serveri.
+    // --- Funkcija AI atbildei ---
     const generateResponse = (incomingChatLi) => {
         const API_URL = "/chatbot";
-        const messageElement = incomingChatLi.querySelector("p");
+        const userMsg = chatHistory[chatHistory.length - 1].content;
 
-        // TODO: Sagatavot pieprasījuma opcijas (request options)
-        // Izveidojiet JSON virknes objektu, kas satur gan pēdējo lietotāja ziņu, gan visu iepriekšējo sarunas vēsturi.
-        const requestOptions = {
-        };
+        fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                history: chatHistory.slice(0, -1),
+                message: userMsg
+            })
+        })
+        .then(res => res.json())
+        .then(data => {
+            const botResponse = data.response || "No response from AI";
+            incomingChatLi.querySelector("p").textContent = botResponse;
+            chatHistory.push({ role: "assistant", content: botResponse });
+            chatbox.scrollTop = chatbox.scrollHeight;
+        })
+        .catch(() => {
+            incomingChatLi.querySelector("p").textContent = "Oops! Something went wrong.";
+        })
+        .finally(() => {
+            chatInput.disabled = false;
+            sendChatBtn.disabled = false;
+        });
+    };
 
-        // TODO: Izsaukt `fetch()` ar izveidotajām opcijām.
-        // Pēc atbildes saņemšanas:
-        // 1. Atjaunojiet `messageElement` saturu ar saņemto atbildi.
-        // 2. Pievienojiet bota atbildi mainīgajā sarunas vēstures glabāšanai.
-    }
-
+    // --- Funkcija lietotāja ziņai ---
     const handleChat = () => {
         const userMessage = chatInput.value.trim();
-        if(!userMessage) return;
+        if (!userMessage) return;
 
         chatInput.value = "";
         chatInput.style.height = `auto`;
 
+        // Lietotāja ziņa čatā
         chatbox.appendChild(createChatLi(userMessage, "outgoing"));
-        chatbox.scrollTo(0, chatbox.scrollHeight);
-        
-        // 3. SOLIS: Pievienot lietotāja ziņu mainīgajā sarunas vēstures glabāšanai
-        // TODO: Pievienojiet ziņu masīvam pareizajā formātā (kā objektu ar "role" un "content").
-        
-        setTimeout(() => {
-            const incomingChatLi = createChatLi("Thinking...", "incoming");
-            chatbox.appendChild(incomingChatLi);
-            chatbox.scrollTo(0, chatbox.scrollHeight);
-            generateResponse(incomingChatLi);
-        }, 600);
-    }
+        chatbox.scrollTop = chatbox.scrollHeight;
 
+        // Saglabā lietotāja ziņu vēsturē
+        chatHistory.push({ role: "user", content: userMessage });
+
+        // "Thinking..." ziņa
+        const incomingChatLi = createChatLi("Thinking...", "incoming");
+        chatbox.appendChild(incomingChatLi);
+        chatbox.scrollTop = chatbox.scrollHeight;
+
+        // Bloķē ievadi kamēr AI atbild
+        chatInput.disabled = true;
+        sendChatBtn.disabled = true;
+
+        generateResponse(incomingChatLi);
+    };
+
+    // --- Event listeners ---
     chatInput.addEventListener("input", () => {
         chatInput.style.height = `auto`;
         chatInput.style.height = `${chatInput.scrollHeight}px`;
     });
 
     chatInput.addEventListener("keydown", (e) => {
-        if(e.key === "Enter" && !e.shiftKey && window.innerWidth > 800) {
+        if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             handleChat();
         }

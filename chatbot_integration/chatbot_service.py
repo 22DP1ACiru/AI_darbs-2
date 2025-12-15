@@ -1,34 +1,94 @@
+# chatbot_service.py
+
 import os
-from openai import OpenAI
-from dotenv import load_dotenv
+import json
+from datetime import datetime
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import torch
 
 class ChatbotService:
     def __init__(self):
-        # TODO: 1. SOLIS - API atslēgas ielāde
-        # load_dotenv(), lai ielādētu mainīgos no .env faila.
-        # os.getenv(), lai nolasītu "HUGGINGFACE_API_KEY".
+        """
+        Inicializē Arch-Router-1.5B modeli lokāli.
+        Pārliecinies, ka tavā mašīnā ir PyTorch un pietiekami resursi.
+        """
+        self.model_name = "katanemo/Arch-Router-1.5B"
+        self.history_file = "chat_history.json"
 
-        # TODO: 2. SOLIS - OpenAI klienta inicializācija izmantojot "katanemo/Arch-Router-1.5B" modeli
-        self.client = None
+        # Izveido JSON failu, ja neeksistē
+        if not os.path.exists(self.history_file):
+            with open(self.history_file, "w", encoding="utf-8") as f:
+                json.dump([], f, indent=4)
 
-        # TODO: 3. SOLIS - Sistēmas instrukcijas definēšana
-        self.system_instruction = (
+        print("Loading tokenizer...")
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            self.model_name,
+            trust_remote_code=True
         )
 
+        print("Loading model...")
+        self.model = AutoModelForCausalLM.from_pretrained(
+            self.model_name,
+            trust_remote_code=True,
+            device_map="auto"
+        )
+        print("Model loaded successfully!")
+
     def get_chatbot_response(self, user_message, chat_history=None):
+        """
+        Saņem lietotāja ziņu un atgriež bota atbildi.
+        chat_history var saturēt iepriekšējās sarunas.
+        """
         if chat_history is None:
             chat_history = []
-            
-        # TODO: 4. SOLIS - Ziņojumu saraksta izveide masīvā
-        # Tajā jābūt sistēmas instrukcijai, visai sarunas vēsture un pēdējai lietotāja ziņa.
-        # 1. Sistēmas instrukcija (role: "system")
-        # 2. Visa iepriekšējā sarunas vēsture (izmantojot .extend(), lai pievienotu visus elementus no chat_history)
-        # 3. Pēdējā lietotāja ziņa (role: "user")
-        
-        # TODO: 5. SOLIS - HF API izsaukums ar OpenAI bibliotēku, izmantojot chat.completions.create().
-        
-        # TODO: 6. SOLIS - Atbildes apstrāde un atgriešana
-        # chat.completions.create() atgriež objektu ar "choices" sarakstu, tajā jāparbauda, vai ir pieejama atbilde
 
-        # Pagaidu atbilde, kas jāaizvieto ar reālo API atbildi tiklīdz būs implementēts.
-        return {"response": "AI API response is not implemented yet."}
+        # Veido promptu no sistēmas instrukcijas + vēstures + pēdējās ziņas
+        system_instruction = "You are a helpful e-commerce assistant. Answer only questions related to our online store and products."
+        history_text = "\n".join([f"{msg['role']}: {msg['content']}" for msg in chat_history])
+        prompt = f"{system_instruction}\n{history_text}\nuser: {user_message}\nassistant:"
+
+        # Tokenizē un ģenerē atbildi
+        inputs = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
+        outputs = self.model.generate(
+            **inputs,
+            max_new_tokens=150,
+            temperature=0.7,
+            do_sample=True,
+            top_p=0.9,
+            pad_token_id=self.tokenizer.eos_token_id
+        )
+
+        response_text = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
+
+        # Izgriež tikai pēdējo atbildi (pēc "assistant:")
+        if "assistant:" in response_text:
+            response_text = response_text.split("assistant:")[-1].strip()
+
+        # Saglabā lietotāja ziņu un bota atbildi JSON failā
+        self.save_to_json(user_message, response_text)
+
+        return {"response": response_text}
+
+    def save_to_json(self, user_message, bot_response):
+        """
+        Pievieno sarunu ierakstu chat_history.json failam
+        """
+        entry = {
+            "timestamp": datetime.now().isoformat(),
+            "user_message": user_message,
+            "bot_response": bot_response
+        }
+
+        try:
+            with open(self.history_file, "r+", encoding="utf-8") as f:
+                try:
+                    data = json.load(f)
+                except json.JSONDecodeError:
+                    data = []
+
+                data.append(entry)
+                f.seek(0)
+                json.dump(data, f, indent=4)
+                f.truncate()
+        except Exception as e:
+            print(f"Error saving chat to JSON: {e}")

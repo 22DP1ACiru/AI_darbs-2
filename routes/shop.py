@@ -1,33 +1,54 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, request
+from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify
 from models import Product, CartItem, Order, OrderItem
 from database import db
 from flask_login import current_user, login_required
 from forms import AddToCartForm, CheckoutForm
 
+from chatbot_integration.chatbot_service import ChatbotService
+
+
 shop_bp = Blueprint('shop', __name__, template_folder='../templates')
 
+chatbot_service = ChatbotService()
+
+
 def get_products_from_db():
-    """
-    Fetches all products from the database and formats them into a simple string for the LLM.
-    """
     try:
         products = Product.query.all()
         if not products:
-            return "There are currently no products available in the shop."
-        
-        product_list_str = "Here is a list of available products:\n"
+            return "Pašlaik veikalā nav pieejamu preču."
+
+        lines = []
         for p in products:
-            product_list_str += f"- Name: {p.name}, Price: ${p.price:.2f}, Stock: {p.stock}\n"
-        
-        return product_list_str
-    except Exception as e:
-        print(f"Error fetching products from DB: {e}")
-        return "I was unable to access the product catalog."
+            lines.append(f"- {p.name} | cena: {p.price:.2f} | noliktavā: {p.stock}")
+        return "\n".join(lines)
+    except Exception:
+        return "Neizdevās nolasīt produktu sarakstu."
+
+
+@shop_bp.route('/chatbot', methods=['POST'])
+def chatbot():
+    data = request.get_json(silent=True) or {}
+
+    user_message = (data.get("message") or "").strip()
+    chat_history = data.get("chat_history") or data.get("history") or []
+
+    products_text = get_products_from_db()
+
+    result = chatbot_service.get_chatbot_response(
+        user_message=user_message,
+        chat_history=chat_history,
+        products_text=products_text
+    )
+
+    return jsonify(result)
+
 
 @shop_bp.route('/shop')
 def product_list():
     products = Product.query.all()
     return render_template('shop/product_list.html', title='Shop', products=products)
+
 
 @shop_bp.route('/product/<int:product_id>', methods=['GET', 'POST'])
 def product_detail(product_id):
@@ -52,13 +73,14 @@ def product_detail(product_id):
             cart_item.quantity += quantity
         else:
             cart_item = CartItem(user_id=current_user.id, product_id=product.id, quantity=quantity)
-        
+
         db.session.add(cart_item)
         db.session.commit()
         flash(f'{quantity} x {product.name} added to your cart!', 'success')
         return redirect(url_for('shop.cart'))
-    
+
     return render_template('shop/product_detail.html', title=product.name, product=product, form=form)
+
 
 @shop_bp.route('/cart')
 @login_required
@@ -67,6 +89,7 @@ def cart():
     total_price = sum(item.product.price * item.quantity for item in cart_items)
     return render_template('cart.html', title='Your Cart', cart_items=cart_items, total_price=total_price)
 
+
 @shop_bp.route('/cart/remove/<int:item_id>')
 @login_required
 def remove_from_cart(item_id):
@@ -74,11 +97,12 @@ def remove_from_cart(item_id):
     if cart_item.user_id != current_user.id:
         flash('You are not authorized to remove this item.', 'danger')
         return redirect(url_for('shop.cart'))
-    
+
     db.session.delete(cart_item)
     db.session.commit()
     flash('Item removed from cart.', 'success')
     return redirect(url_for('shop.cart'))
+
 
 @shop_bp.route('/checkout', methods=['GET', 'POST'])
 @login_required
@@ -111,12 +135,13 @@ def checkout():
             product.stock -= item.quantity
             db.session.add(order_item)
             db.session.delete(item)
-        
+
         db.session.commit()
         flash('Your order has been placed successfully!', 'success')
         return redirect(url_for('shop.purchase_history'))
-    
+
     return render_template('checkout.html', title='Checkout', cart_items=cart_items, total_amount=total_amount, form=checkout_form)
+
 
 @shop_bp.route('/purchase_history')
 @login_required

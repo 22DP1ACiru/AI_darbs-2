@@ -1,10 +1,27 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, request
+from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify
 from models import Product, CartItem, Order, OrderItem
 from database import db
 from flask_login import current_user, login_required
 from forms import AddToCartForm, CheckoutForm
+from chatbot_integration.chatbot_service import ChatbotService
+
 
 shop_bp = Blueprint('shop', __name__, template_folder='../templates')
+
+# Initialize chatbot service (singleton for this blueprint)
+chatbot_service = ChatbotService()
+
+# --- Chatbot endpoint ---
+@shop_bp.route('/chatbot', methods=['POST'])
+def chatbot_endpoint():
+    data = request.get_json()
+    user_message = data.get('message', '')
+    chat_history = data.get('history', [])
+    # Get product list string for the LLM
+    product_list = get_products_from_db()
+    # Call chatbot service
+    response = chatbot_service.get_chatbot_response(user_message, chat_history, product_list)
+    return jsonify(response)
 
 def get_products_from_db():
     """

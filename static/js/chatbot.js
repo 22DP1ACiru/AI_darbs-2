@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sendChatBtn = document.querySelector(".chat-input span");
 
     // 1. SOLIS: Izveidot mainīgo sarunas vēstures glabāšanai.
+    let chatHistory = [];
 
     const createChatLi = (message, className) => {
         const chatLi = document.createElement("li");
@@ -21,15 +22,31 @@ document.addEventListener('DOMContentLoaded', () => {
         const API_URL = "/chatbot";
         const messageElement = incomingChatLi.querySelector("p");
 
-        // TODO: Sagatavot pieprasījuma opcijas (request options)
         // Izveidojiet JSON virknes objektu, kas satur gan pēdējo lietotāja ziņu, gan visu iepriekšējo sarunas vēsturi.
         const requestOptions = {
-        };
-
-        // TODO: Izsaukt `fetch()` ar izveidotajām opcijām.
         // Pēc atbildes saņemšanas:
         // 1. Atjaunojiet `messageElement` saturu ar saņemto atbildi.
         // 2. Pievienojiet bota atbildi mainīgajā sarunas vēstures glabāšanai.
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                message: chatHistory.length > 0 ? chatHistory[chatHistory.length - 1].content : "",
+                history: chatHistory
+            })
+        };
+
+        fetch(API_URL, requestOptions)
+            .then(res => res.json())
+            .then(data => {
+                messageElement.textContent = data.response;
+                // 2. Add bot response to chat history
+                chatHistory.push({ role: "assistant", content: data.response });
+            })
+            .catch(() => {
+                messageElement.textContent = "Error: Could not get response.";
+            });
     }
 
     const handleChat = () => {
@@ -42,9 +59,9 @@ document.addEventListener('DOMContentLoaded', () => {
         chatbox.appendChild(createChatLi(userMessage, "outgoing"));
         chatbox.scrollTo(0, chatbox.scrollHeight);
         
-        // 3. SOLIS: Pievienot lietotāja ziņu mainīgajā sarunas vēstures glabāšanai
         // TODO: Pievienojiet ziņu masīvam pareizajā formātā (kā objektu ar "role" un "content").
-        
+        // 3. Add user message to chat history
+        chatHistory.push({ role: "user", content: userMessage });
         setTimeout(() => {
             const incomingChatLi = createChatLi("Thinking...", "incoming");
             chatbox.appendChild(incomingChatLi);

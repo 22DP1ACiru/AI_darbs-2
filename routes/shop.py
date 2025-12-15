@@ -1,15 +1,39 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, request
+from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify
 from models import Product, CartItem, Order, OrderItem
 from database import db
 from flask_login import current_user, login_required
 from forms import AddToCartForm, CheckoutForm
 
+# Importē ChatbotService
+from chatbot_integration.chatbot_service import ChatbotService
+
 shop_bp = Blueprint('shop', __name__, template_folder='../templates')
 
+# Inicializē čatbotu
+chatbot_service = ChatbotService()
+
+@shop_bp.route('/chatbot', methods=['POST'])
+def chatbot():
+    try:
+        data = request.get_json()
+        user_message = data.get("message", "")
+        chat_history = data.get("history", [])
+
+        # Papildināt vēsturi ar produktu sarakstu, lai čatbots zinātu piedāvājumu
+        product_list_str = get_products_from_db()
+        system_message = {"role": "system", "content": product_list_str}
+        full_history = [system_message] + chat_history
+
+        # Saņem atbildi no ChatbotService
+        response = chatbot_service.get_chatbot_response(user_message, full_history)
+
+        return jsonify({"answer": response.get("response", "No response received.")})
+    except Exception as e:
+        print(f"Chatbot endpoint error: {e}")
+        return jsonify({"answer": "Error: Could not process the request."}), 500
+
 def get_products_from_db():
-    """
-    Fetches all products from the database and formats them into a simple string for the LLM.
-    """
+    """Fetches all products from the database and formats them into a string for the chatbot."""
     try:
         products = Product.query.all()
         if not products:
@@ -18,7 +42,6 @@ def get_products_from_db():
         product_list_str = "Here is a list of available products:\n"
         for p in products:
             product_list_str += f"- Name: {p.name}, Price: ${p.price:.2f}, Stock: {p.stock}\n"
-        
         return product_list_str
     except Exception as e:
         print(f"Error fetching products from DB: {e}")

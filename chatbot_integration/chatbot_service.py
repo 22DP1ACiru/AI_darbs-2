@@ -1,34 +1,71 @@
 import os
-from openai import OpenAI
+import httpx
 from dotenv import load_dotenv
 
 class ChatbotService:
     def __init__(self):
-        # TODO: 1. SOLIS - API atslēgas ielāde
-        # load_dotenv(), lai ielādētu mainīgos no .env faila.
-        # os.getenv(), lai nolasītu "HUGGINGFACE_API_KEY".
+        # 1. Load environment variables and API key
+        load_dotenv()
+        self.api_key = os.getenv("HUGGINGFACE_API_KEY")
+        if not self.api_key:
+            raise ValueError("HUGGINGFACE_API_KEY is not set in the environment.")
 
-        # TODO: 2. SOLIS - OpenAI klienta inicializācija izmantojot "katanemo/Arch-Router-1.5B" modeli
-        self.client = None
+        # 2. Hugging Face endpoint and model
+        self.api_url = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2"
+        self.model = "mistralai/Mistral-7B-Instruct-v0.2"
 
-        # TODO: 3. SOLIS - Sistēmas instrukcijas definēšana
-        self.system_instruction = (
-        )
+        # 3. Define system instructions for e-shop assistant, restricting to e-shop/product context
+        self.system_instruction = {
+            "role": "system",
+            "content": (
+                "You are an AI assistant for an e-shop. "
+                "Only answer questions related to the e-shop, its products, and shopping. "
+                "If asked about anything else, politely refuse. "
+                "Always use the provided product list to answer product-related questions. "
+                "Do not answer questions unrelated to the e-shop or its products."
+            )
+        }
 
-    def get_chatbot_response(self, user_message, chat_history=None):
+
+
+    def get_chatbot_response(self, user_message, chat_history=None, product_list=None):
         if chat_history is None:
             chat_history = []
-            
-        # TODO: 4. SOLIS - Ziņojumu saraksta izveide masīvā
-        # Tajā jābūt sistēmas instrukcijai, visai sarunas vēsture un pēdējai lietotāja ziņa.
-        # 1. Sistēmas instrukcija (role: "system")
-        # 2. Visa iepriekšējā sarunas vēsture (izmantojot .extend(), lai pievienotu visus elementus no chat_history)
-        # 3. Pēdējā lietotāja ziņa (role: "user")
-        
-        # TODO: 5. SOLIS - HF API izsaukums ar OpenAI bibliotēku, izmantojot chat.completions.create().
-        
-        # TODO: 6. SOLIS - Atbildes apstrāde un atgriešana
-        # chat.completions.create() atgriež objektu ar "choices" sarakstu, tajā jāparbauda, vai ir pieejama atbilde
 
-        # Pagaidu atbilde, kas jāaizvieto ar reālo API atbildi tiklīdz būs implementēts.
-        return {"response": "AI API response is not implemented yet."}
+        # 4. Build prompt: system instruction, chat history, user message, and product list
+        prompt = self.system_instruction["content"] + "\n"
+        for msg in chat_history:
+            if msg["role"] == "user":
+                prompt += f"User: {msg['content']}\n"
+            elif msg["role"] == "assistant":
+                prompt += f"Assistant: {msg['content']}\n"
+        prompt += f"User: {user_message}\n"
+        if product_list:
+            prompt += f"Product catalog:\n{product_list}\n"
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+        payload = {
+            "inputs": prompt,
+            "parameters": {
+                "max_new_tokens": 256,
+                "temperature": 0.7,
+                "return_full_text": False
+            }
+        }
+        try:
+            with httpx.Client(timeout=30.0) as client:
+                resp = client.post(self.api_url, headers=headers, json=payload)
+                resp.raise_for_status()
+                data = resp.json()
+        except Exception as e:
+            return {"response": f"Error communicating with AI API: {e}"}
+
+        # 6. Process and return the response
+        if data and isinstance(data, list) and "generated_text" in data[0]:
+            return {"response": data[0]["generated_text"].strip()}
+        elif data and "error" in data:
+            return {"response": f"API error: {data['error']}"}
+        return {"response": "No response from AI model."}

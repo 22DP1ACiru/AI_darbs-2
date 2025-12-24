@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sendChatBtn = document.querySelector(".chat-input span");
 
     // 1. SOLIS: Izveidot mainīgo sarunas vēstures glabāšanai.
+    let chatHistory = [];
 
     const createChatLi = (message, className) => {
         const chatLi = document.createElement("li");
@@ -21,15 +22,43 @@ document.addEventListener('DOMContentLoaded', () => {
         const API_URL = "/chatbot";
         const messageElement = incomingChatLi.querySelector("p");
 
-        // TODO: Sagatavot pieprasījuma opcijas (request options)
-        // Izveidojiet JSON virknes objektu, kas satur gan pēdējo lietotāja ziņu, gan visu iepriekšējo sarunas vēsturi.
+        // Sagatavot pieprasījuma opcijas (request options)
+        // JSON virknes objekts, kas satur gan pēdējo lietotāja ziņu, gan visu iepriekšējo sarunas vēsturi.
         const requestOptions = {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                message: chatHistory[chatHistory.length - 1].content,  // Pēdējā lietotāja ziņa
+                history: chatHistory                                      // Visa vēsture
+            })
         };
 
-        // TODO: Izsaukt `fetch()` ar izveidotajām opcijām.
-        // Pēc atbildes saņemšanas:
-        // 1. Atjaunojiet `messageElement` saturu ar saņemto atbildi.
-        // 2. Pievienojiet bota atbildi mainīgajā sarunas vēstures glabāšanai.
+        // Izsaukt `fetch()` ar izveidotajām opcijām.
+         fetch(API_URL, requestOptions)
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Servera kļūda: ' + response.status);
+                }
+                return response.json();
+            })
+            .then(data => {
+                // Atjauno `messageElement` saturu ar saņemto atbildi.
+                messageElement.textContent = data.response;
+                
+                // Pievieno bota atbildi mainīgajā sarunas vēstures glabāšanai.
+                chatHistory.push({
+                    role: "assistant",
+                    content: data.response
+                });
+                
+                chatbox.scrollTo(0, chatbox.scrollHeight);
+            })
+            .catch(error => { // Kļūdas gadījums
+                messageElement.textContent = 'Kļūda: ' + error.message;
+                console.error('Chatbot kļūda:', error);
+            });
     }
 
     const handleChat = () => {
@@ -43,7 +72,11 @@ document.addEventListener('DOMContentLoaded', () => {
         chatbox.scrollTo(0, chatbox.scrollHeight);
         
         // 3. SOLIS: Pievienot lietotāja ziņu mainīgajā sarunas vēstures glabāšanai
-        // TODO: Pievienojiet ziņu masīvam pareizajā formātā (kā objektu ar "role" un "content").
+        // Ziņa masīvam pareizajā formātā - objekts ar "role" un "content".
+        chatHistory.push({
+            role: "user",
+            content: userMessage
+        });
         
         setTimeout(() => {
             const incomingChatLi = createChatLi("Thinking...", "incoming");

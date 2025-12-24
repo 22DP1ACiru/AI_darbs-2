@@ -1,8 +1,9 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, request
+from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify
 from models import Product, CartItem, Order, OrderItem
 from database import db
 from flask_login import current_user, login_required
 from forms import AddToCartForm, CheckoutForm
+from chatbot_integration.chatbot_service import ChatbotService  # čatbota integrēšana
 
 shop_bp = Blueprint('shop', __name__, template_folder='../templates')
 
@@ -123,3 +124,28 @@ def checkout():
 def purchase_history():
     orders = current_user.orders.order_by(Order.order_date.desc()).all()
     return render_template('purchase_history.html', title='Purchase History', orders=orders)
+
+@shop_bp.route('/chatbot', methods=['POST'])
+def chatbot():
+    try:
+        data = request.get_json()
+        user_message = data.get('message', '')
+        chat_history = data.get('history', [])
+        
+        service = ChatbotService()
+        
+        # saņem info no datubāzes
+        products_context = get_products_from_db()
+        enhanced_history = chat_history.copy()
+        enhanced_history.insert(0, {
+            "role": "system", 
+            "content": f"{service.system_instruction}\n\nPreču katalogs:\n{products_context}"
+        })
+        
+        # izsauc chatbotu, arī get_chatbot_response() izmantošana
+        response = service.get_chatbot_response(user_message, enhanced_history)
+        
+        return jsonify(response) # atgriež saņemto atbildi JSON formātā
+        
+    except Exception as e:
+        return jsonify({"response": f"Kļūda: {str(e)}"}), 500

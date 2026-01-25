@@ -1,8 +1,9 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, request
+from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify
 from models import Product, CartItem, Order, OrderItem
 from database import db
 from flask_login import current_user, login_required
 from forms import AddToCartForm, CheckoutForm
+from chatbot_integration.chatbot_service import ChatbotService
 
 shop_bp = Blueprint('shop', __name__, template_folder='../templates')
 
@@ -15,9 +16,9 @@ def get_products_from_db():
         if not products:
             return "There are currently no products available in the shop."
         
-        product_list_str = "Here is a list of available products:\n"
+        product_list_str = "Pieejamie produkti veikalā:\n"
         for p in products:
-            product_list_str += f"- Name: {p.name}, Price: ${p.price:.2f}, Stock: {p.stock}\n"
+            product_list_str += f"- Nosaukums: {p.name}, cena: ${p.price:.2f}, atlikums: {p.stock}\n"
         
         return product_list_str
     except Exception as e:
@@ -123,3 +124,31 @@ def checkout():
 def purchase_history():
     orders = current_user.orders.order_by(Order.order_date.desc()).all()
     return render_template('purchase_history.html', title='Purchase History', orders=orders)
+
+@shop_bp.route('/chatbot', methods=['POST'])
+def chatbot():
+    data = request.get_json()
+    user_message = data.get('message')
+    chat_history = data.get('history', [])
+
+    if not user_message:
+        return jsonify({"response": "Message faild"}), 400
+
+    product = get_products_from_db()
+
+    system_instruction_with_products = (
+        "You are a helpful chatbot for an online store. Always reply only in English. "
+        "Assist customers with questions about items, shipping, and orders. "
+        "Keep responses short, clear, and easy to understand. "
+        "Product details: " + product + "\n"
+        "Respond only to questions related to the store and its products. "
+        "For any unrelated questions, reply: 'I’m sorry, but I can only help with questions about the online store and its products.' "
+        "When listing products or information, avoid extra characters such as *, -, or quotes unless they are part of the product name. "
+        "Keep lists simple and clean."
+
+    )
+
+    chatbot_service = ChatbotService(system_instruction_with_products)
+
+    result = chatbot_service.get_chatbot_response(user_message, chat_history)
+    return jsonify(result)
